@@ -43,6 +43,7 @@
 | — | 종료 시각 (until) | 날짜(기본 오늘)와 시·분·초를 정하면 그 시각에 멈춤. 횟수 제한과 함께 쓰면 먼저 닿는 쪽에서 멈춤 |
 | — | 클릭 수 표시, 기록 목록에서 선택 삭제 | |
 | — | 방식 > 이동만 (클릭 안 함) | 클릭하지 않고 포인터를 1픽셀 움직였다 되돌림. 화면보호기·절전 막기용. 간격은 화면보호기 대기 시간보다 짧게(예: 30초). 이때 클릭 수는 이동 횟수 |
+| — | 절전 방지 (Windows) | 클릭 없이 절전을 막는 켜기/끄기 두 가지. 체크하는 즉시 적용되고 클릭 실행 중에도 바꿀 수 있음. 아래 [절전 방지](#절전-방지) 참고 |
 
 설정은 창을 닫을 때 저장되고 다음에 열 때 그대로 복원됩니다(`%LOCALAPPDATA%\Folderss\plugin-data\zaruous.folderss-autoclick\settings.json`).
 예약의 날짜는 저장하지 않고 창을 열 때마다 오늘로 돌아갑니다. 시·분·초와 켜고 끈 상태는 저장됩니다.
@@ -71,6 +72,30 @@
 - 지난 시각, 시작보다 앞선 종료 시각은 시작할 때 거부하고 이유를 상태 줄에 보입니다.
 - 예약 대기도 창이 열려 있는 동안만 유지됩니다. 창을 닫으면 예약도 취소됩니다. `클릭하는 동안 창 숨기기`를 켰으면 기다리는 동안은 창이 보이고, 클릭을 시작할 때 숨겨집니다.
 - 컴퓨터가 절전 상태였다가 깨어나면 그때 시각으로 판단합니다. 시작 시각이 지났으면 바로 시작하고, 종료 시각도 지났으면 클릭하지 않고 멈춥니다.
+
+### 절전 방지
+
+창 아래 `절전 방지 (Windows)` 칸의 두 스위치는 클릭 실행과 따로 켜고 끕니다.
+
+| 스위치 | 방식 | 유지 범위 | 되돌리기 |
+|---|---|---|---|
+| 창이 열려 있는 동안 절전·화면 꺼짐 막기 | `SetThreadExecutionState`로 Windows에 "사용 중" 요청. **OS 설정은 바꾸지 않음** | AutoClick 창이 열려 있는 동안 | 끄거나 창을 닫거나 Folderss가 종료(비정상 종료 포함)되면 Windows가 저절로 풂 |
+| 전원 옵션의 절전·최대 절전 시간을 '안 함'으로 바꾸기 | 활성 전원 계획의 `절전 시간`·`최대 절전 시간`(전원 연결·배터리 모두)을 0으로 씀 | **창을 닫아도, Folderss를 꺼도 Windows에 남음** | 스위치를 끄면 저장해 둔 원래 값으로 되돌림 |
+
+켤 수 있는지는 창을 열 때와 스위치를 바꿀 때 확인해 아래 안내 줄에 보입니다.
+
+- 이 PC가 지원하는 절전 상태(`GetPwrCapabilities`: 절전 S1~S3, 최대 절전 S4, 모던 스탠바이). 지원하지 않으면 막을 필요가 없다고 알립니다.
+- 그룹 정책(회사 관리 설정)이 절전 시간을 정해 두었는지(`PowerSettingAccessCheck`). 정해 두었으면 전원 옵션 스위치를 끄고 이유를 보입니다.
+- 전원 옵션을 쓴 뒤 다시 읽어 실제로 0이 되었는지. 아니면(보안 프로그램이 되돌림 등) 바꾼 값을 되돌리고 실패로 알립니다. 권한이 없으면 그 이유를 보입니다.
+- `powercfg /requestsoverride`로 Folderss의 절전 방지 요청을 무시하게 해 두었는지. 이때는 첫 번째 스위치가 켜져도 효과가 없다고 알립니다.
+
+주의:
+
+- **둘 다 "아무것도 하지 않을 때의 자동 절전"만 막습니다.** 덮개 닫기·전원 단추·시작 메뉴의 절전, 화면 보호기, 회사 정책의 비활성 화면 잠금(컴퓨터 비활성 한도)은 막지 못합니다. 화면 잠금까지 막아야 하면 클릭 방식 `이동만`으로 실행하세요(실제 입력으로 쳐서 유휴 시간이 초기화됨).
+- 전원 옵션 스위치는 영구 변경입니다. 끄지 않고 플러그인을 지우면 PC가 계속 절전하지 않으니, 지우기 전에 끄거나 Windows `전원 옵션`에서 직접 되돌리세요.
+- 원래 값은 켜는 즉시 플러그인 설정(`powerPlan.backup`)에 저장하므로, Folderss가 비정상 종료되어도 다음에 창을 열면 스위치가 켜진 채로 나오고 끄면 되돌릴 수 있습니다.
+- 되돌릴 때 그 사이 사용자가 직접 0이 아닌 값으로 바꾼 칸은 건드리지 않습니다. 켠 뒤 다른 전원 계획으로 바꾸면 새 계획에는 적용되지 않으므로 안내 줄에 알립니다(껐다 켜면 지금 계획에 적용).
+- 화면 꺼짐 시간(디스플레이 끄기)은 전원 옵션 스위치가 바꾸지 않습니다. 화면도 켜 두려면 첫 번째 스위치를 함께 켜세요.
 
 ### 알아 둘 점
 
@@ -114,6 +139,7 @@ dotnet build
 │   ├── ClickRunner.cs               ← 백그라운드 스레드에서 예약 대기·클릭 반복·종료 시각
 │   ├── Hotkeys.cs                   ← 단축키 값, 전역 단축키 등록(RegisterHotKey)
 │   ├── AutoClickSettings.cs         ← 설정 읽기·저장
+│   ├── PowerControl.cs              ← 절전 방지(SetThreadExecutionState, 전원 계획 쓰기·되돌리기)와 가능 여부 확인
 │   └── NativeMethods.cs             ← SendInput, Get/SetCursorPos, timeBeginPeriod
 └── contract/Folderss.PluginContract/ ← Folderss 계약(인터페이스) 사본. 컴파일용이며 zip에 넣지 않음
 ```
@@ -132,7 +158,7 @@ dotnet build
 
 ### 설정 키
 
-`mouseButton`(Left/Right/Middle), `doubleClick`, `intervalMs`, `counter.enabled`, `counter.limit`, `freezePointer`, `keepOnTop`, `hideWhileClicking`, `showOnStop`, `smartClick`, `smartClick.points`(`x,y;x,y`), `hotkey.start`·`hotkey.record`(예: `Ctrl+Alt+F3`, `F3`), `schedule.start.enabled`, `schedule.start.time`, `schedule.until.enabled`, `schedule.until.time`(`HH:mm:ss`, 날짜는 저장하지 않음).
+`mouseButton`(Left/Right/Middle), `doubleClick`, `intervalMs`, `counter.enabled`, `counter.limit`, `freezePointer`, `keepOnTop`, `hideWhileClicking`, `showOnStop`, `smartClick`, `smartClick.points`(`x,y;x,y`), `hotkey.start`·`hotkey.record`(예: `Ctrl+Alt+F3`, `F3`), `schedule.start.enabled`, `schedule.start.time`, `schedule.until.enabled`, `schedule.until.time`(`HH:mm:ss`, 날짜는 저장하지 않음), `keepAwake`, `powerPlan.backup`(전원 옵션을 바꾸기 전 값. 있으면 바꾼 상태. 창을 닫을 때가 아니라 스위치를 바꿀 때 바로 저장).
 
 ---
 

@@ -83,6 +83,17 @@ namespace AutoClick
         /// <summary>종료 시각(하루 안의 시각). 날짜는 예약 시작과 같이 오늘로 둔다.</summary>
         public TimeSpan ScheduleUntilTime;
 
+        /// <summary>창이 열려 있는 동안 자동 절전·화면 꺼짐을 막는다(SetThreadExecutionState).</summary>
+        public bool KeepAwake;
+
+        /// <summary>
+        /// 전원 옵션의 절전 시간을 0으로 바꾸기 전의 원래 값(PowerControl 형식). 비어 있지 않으면 지금 바꾸어 둔 상태다.
+        /// 창을 닫아도, Folderss가 비정상 종료되어도 되돌릴 수 있게 바꾸는 즉시 따로 저장한다(Save가 아니라 PowerPlanBackupKey로).
+        /// </summary>
+        public string PowerPlanBackup;
+
+        public const string PowerPlanBackupKey = "powerPlan.backup";
+
         public AutoClickSettings()
         {
             // 저장한 값이 없을 때: 다음 정각 분에 시작해서 1시간 뒤에 멈춤
@@ -114,6 +125,8 @@ namespace AutoClick
             s.ScheduleStartTime = ReadTimeOfDay(manager, "schedule.start.time", s.ScheduleStartTime);
             s.ScheduleUntilEnabled = ReadBool(manager, "schedule.until.enabled", s.ScheduleUntilEnabled);
             s.ScheduleUntilTime = ReadTimeOfDay(manager, "schedule.until.time", s.ScheduleUntilTime);
+            s.KeepAwake = ReadBool(manager, "keepAwake", s.KeepAwake);
+            s.PowerPlanBackup = manager.GetSetting(PowerPlanBackupKey);
             return s;
         }
 
@@ -140,6 +153,7 @@ namespace AutoClick
                 { "schedule.start.time", FormatTimeOfDay(ScheduleStartTime) },
                 { "schedule.until.enabled", Format(ScheduleUntilEnabled) },
                 { "schedule.until.time", FormatTimeOfDay(ScheduleUntilTime) },
+                { "keepAwake", Format(KeepAwake) },
             };
             foreach (var pair in values)
             {

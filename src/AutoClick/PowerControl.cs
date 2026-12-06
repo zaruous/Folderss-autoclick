@@ -219,6 +219,56 @@ namespace AutoClick
                 Check(PowerSetActiveScheme(IntPtr.Zero, ref scheme), "적용");
         }
 
+        /// <summary>
+        /// 원래 값을 남긴 뒤 Windows의 실제 값이 어떻게 되었는지. '되돌릴 칸'은 원래 0이 아니었는데 이 플러그인이 0으로 바꾼 칸이다.
+        /// </summary>
+        public enum PlanState
+        {
+            /// <summary>되돌릴 칸이 모두 아직 0.</summary>
+            Applied,
+
+            /// <summary>되돌릴 칸 중 일부를 사용자가 바꾸었다. 끄면 남은 0만 되돌린다.</summary>
+            Partial,
+
+            /// <summary>되돌릴 칸이 없다(모두 사용자가 바꾸었거나, 처음부터 모두 '안 함'이었음).</summary>
+            NothingToRestore,
+
+            /// <summary>그 전원 계획을 읽을 수 없다(삭제 등).</summary>
+            Unreadable
+        }
+
+        public static PlanState GetState(string backup)
+        {
+            int changed = 0, stillZero = 0;
+            try
+            {
+                var parts = backup.Split(';');
+                var scheme = Guid.Parse(parts[0]);
+                for (var i = 1; i < parts.Length; i++)
+                {
+                    var fields = parts[i].Split(',');
+                    var setting = Guid.Parse(fields[0]);
+                    for (var k = 0; k < 2; k++)
+                    {
+                        if (uint.Parse(fields[1 + k], CultureInfo.InvariantCulture) == 0)
+                            continue;
+                        changed++;
+                        uint current;
+                        Check(ReadValue(scheme, setting, k == 0, out current), "읽기");
+                        if (current == 0)
+                            stillZero++;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return PlanState.Unreadable;
+            }
+            if (stillZero == 0)
+                return PlanState.NothingToRestore;
+            return stillZero == changed ? PlanState.Applied : PlanState.Partial;
+        }
+
         /// <summary>원래 값을 남긴 전원 계획이 지금 활성 계획인지. 다른 계획으로 바꾸었으면 그 계획은 다시 절전한다.</summary>
         public static bool IsBackupSchemeActive(string backup)
         {

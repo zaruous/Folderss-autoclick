@@ -58,6 +58,9 @@ namespace AutoClick
         private Button _startButton;
         private TextBlock _status;
         private TextBlock _clickCount;
+        private CheckBox _keepAwake;
+        private CheckBox _powerPlan;
+        private TextBlock _powerInfo;
 
         private Window _window;
         private bool _closed;
@@ -68,6 +71,8 @@ namespace AutoClick
         private bool _hidePending;
         private bool _hiddenByRun;
         private string _runNote;
+        private bool _awakeActive;
+        private string _powerNote;
 
         public AutoClickView(IPluginManager manager)
         {
@@ -208,9 +213,25 @@ namespace AutoClick
             bar.Children.Add(_clickCount);
             bar.Children.Add(_status);
 
+            // 클릭 실행과 따로 켜고 끄므로 실행 중 잠기는 설정 영역(_options) 밖에 둔다
+            _keepAwake = Check("창이 열려 있는 동안 절전·화면 꺼짐 막기 (OS 설정은 바꾸지 않음)", _settings.KeepAwake);
+            _keepAwake.Click += (s, e) => KeepAwakeChanged();
+            _powerPlan = Check("전원 옵션의 절전·최대 절전 시간을 '안 함'으로 바꾸기 (창을 닫아도 유지, 끄면 원래 값으로)",
+                !string.IsNullOrEmpty(_settings.PowerPlanBackup));
+            _powerPlan.Click += (s, e) => PowerPlanChanged();
+            _powerInfo = Hint("");
+            _powerInfo.TextWrapping = TextWrapping.Wrap;
+            _powerInfo.Margin = new Thickness(0, 4, 0, 0);
+            var power = Section("절전 방지 (Windows)", Stack(_keepAwake, _powerPlan, _powerInfo));
+            power.ToolTip = "사용자가 아무것도 하지 않을 때의 자동 절전만 막습니다.\n"
+                + "덮개 닫기·전원 단추·시작 메뉴의 절전, 화면 보호기, 회사 정책의 비활성 화면 잠금은 막지 못합니다.\n"
+                + "화면 잠금까지 막아야 하면 클릭 방식 '이동만'으로 실행하세요.";
+
             var root = new DockPanel { Width = 680, Margin = new Thickness(12) };
             DockPanel.SetDock(bar, Dock.Bottom);
+            DockPanel.SetDock(power, Dock.Bottom);
             root.Children.Add(bar);
+            root.Children.Add(power);
             root.Children.Add(settingsArea);
             return root;
         }
@@ -492,11 +513,16 @@ namespace AutoClick
                 return;
 
             _window.Closed += Window_Closed;
+            // Windows 설정에서 절전 시간을 바꾸고 돌아오는 경우를 잡는다
+            _window.Activated += (s, args) => SyncPowerPlan();
             FitWindow(_window);
             _window.Topmost = _settings.KeepOnTop;
             _hotkeys = new HotkeyHost(HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle));
             RegisterHotkeys();
             _clockTimer.Start();
+            if (_keepAwake.IsChecked == true)
+                KeepAwakeChanged();
+            SyncPowerPlan();
         }
 
         /// <summary>본체가 900×600으로 띄운 창을 내용 크기로 줄인다. 본체가 잡아 둔 가운데 위치는 유지한다.</summary>
@@ -553,6 +579,11 @@ namespace AutoClick
             {
                 _hotkeys.Dispose();
                 _hotkeys = null;
+            }
+            if (_awakeActive)
+            {
+                PowerControl.Release();
+                _awakeActive = false;
             }
 
             try
@@ -858,6 +889,176 @@ namespace AutoClick
             _settings.ScheduleStartTime = _scheduleStart.TimeOfDay;
             _settings.ScheduleUntilEnabled = _scheduleUntil.IsEnabled;
             _settings.ScheduleUntilTime = _scheduleUntil.TimeOfDay;
+            _settings.KeepAwake = _keepAwake.IsChecked == true;
+        }
+
+        // ── 절전 방지 ──────────────────────────────────────────────
+
+        private void KeepAwakeChanged()
+        {
+            string problem = null;
+            if (_keepAwake.IsChecked == true)
+            {
+                try
+                {
+                    PowerControl.KeepAwake();
+                    _awakeActive = true;
+                }
+                catch (Exception ex)
+                {
+                    _keepAwake.IsChecked = false;
+                    problem = "절전 막기를 켜지 못했습니다: " + ex.Message;
+                }
+            }
+            else if (_awakeActive)
+            {
+                PowerControl.Release();
+                _awakeActive = false;
+            }
+            ShowPowerInfo(problem);
+        }
+
+        /// <summary>
+        /// 켜면 원래 값을 바로 저장한다(창을 닫거나 Folderss가 비정상 종료되어도 다음에 열어 끌 수 있게).
+        /// 원래 값을 저장하지 못하면 되돌릴 방법이 없으므로 바꾼 값을 곧바로 되돌린다.
+        /// </summary>
+        private void PowerPlanChanged()
+        {
+            string problem = null;
+            if (_powerPlan.IsChecked == true)
+            {
+                string backup = null;
+                try
+                {
+                    backup = PowerControl.DisableSleepInPowerPlan();
+                    if (PowerControl.GetState(backup) == PowerControl.PlanState.NothingToRestore)
+                    {
+                        // 원래 모두 '안 함'이라 바꾼 것이 없다. 켜 두면 다음 확인 때 바로 꺼지므로 켜지 않는다
+                        _powerPlan.IsChecked = false;
+                        problem = "Windows 설정이 이미 절전·최대 절전 '안 함'이라 바꿀 것이 없습니다.";
+                    }
+                    else
+                    {
+                        _manager.SetSetting(AutoClickSettings.PowerPlanBackupKey, backup);
+                        _settings.PowerPlanBackup = backup;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (backup != null)
+                    {
+                        try { PowerControl.Restore(backup); } catch (Exception) { }
+                    }
+                    _powerPlan.IsChecked = false;
+                    problem = "전원 옵션을 바꾸지 못했습니다: " + ex.Message;
+                }
+            }
+            else
+            {
+                try
+                {
+                    if (PowerControl.IsValidBackup(_settings.PowerPlanBackup))
+                        PowerControl.Restore(_settings.PowerPlanBackup);
+                    _manager.SetSetting(AutoClickSettings.PowerPlanBackupKey, null);
+                    _settings.PowerPlanBackup = null;
+                }
+                catch (Exception ex)
+                {
+                    problem = "전원 옵션을 되돌리지 못했습니다: " + ex.Message;
+                    // 계획이 지워졌거나 되돌릴 칸이 남지 않았으면 켜 둘 이유가 없다. 아직 0이 남았으면(쓰기 권한 등) 다시 시도할 수 있게 켜 둔다
+                    var state = PowerControl.GetState(_settings.PowerPlanBackup);
+                    if (state == PowerControl.PlanState.Applied || state == PowerControl.PlanState.Partial || !TryClearPowerPlanBackup(ref problem))
+                        _powerPlan.IsChecked = true;
+                }
+            }
+            ShowPowerInfo(problem);
+        }
+
+        /// <summary>
+        /// 창을 열 때와 창이 활성화될 때 Windows의 실제 절전 값으로 스위치를 맞춘다.
+        /// 바꾸어 둔 값을 사용자가 모두 고쳤거나 그 전원 계획을 읽을 수 없으면(삭제 등) 되돌릴 것이 없으므로 끈다.
+        /// </summary>
+        private void SyncPowerPlan()
+        {
+            string note = null;
+            if (PowerControl.IsValidBackup(_settings.PowerPlanBackup))
+            {
+                var state = PowerControl.GetState(_settings.PowerPlanBackup);
+                if (state == PowerControl.PlanState.NothingToRestore || state == PowerControl.PlanState.Unreadable)
+                {
+                    note = state == PowerControl.PlanState.Unreadable
+                        ? "바꾸어 둔 전원 계획을 읽을 수 없어(삭제 등) 전원 옵션 스위치를 껐습니다."
+                        : "Windows 설정에서 절전 시간이 바뀌어 전원 옵션 스위치를 껐습니다.";
+                    if (TryClearPowerPlanBackup(ref note))
+                        _powerPlan.IsChecked = false;
+                }
+            }
+            // 새로 알릴 것이 없으면 스위치를 바꿀 때 나온 안내를 그대로 둔다(창을 오갈 때마다 지워지지 않게)
+            ShowPowerInfo(note ?? _powerNote);
+        }
+
+        /// <summary>저장해 둔 원래 값을 지운다. 저장에 실패하면 note에 이유를 붙이고 false.</summary>
+        private bool TryClearPowerPlanBackup(ref string note)
+        {
+            try
+            {
+                _manager.SetSetting(AutoClickSettings.PowerPlanBackupKey, null);
+                _settings.PowerPlanBackup = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                note = (note == null ? "" : note + " / ") + "설정 저장 실패: " + ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>절전 지원 여부, 막을 수 있는지(정책·요청 무시 설정), 지금 상태를 아래 안내 줄에 보인다. problem은 다음 동기화 때도 유지한다.</summary>
+        private void ShowPowerInfo(string problem)
+        {
+            _powerNote = problem;
+            var lines = new System.Collections.Generic.List<string>();
+            if (problem != null)
+                lines.Add(problem);
+            try
+            {
+                bool canSleep;
+                lines.Add(PowerControl.DescribeSleepSupport(out canSleep));
+
+                if (_awakeActive)
+                {
+                    lines.Add("절전 막기 켜짐 — 창을 닫거나 Folderss를 끄면 저절로 풀립니다.");
+                    var overrideNote = PowerControl.CheckRequestOverride();
+                    if (overrideNote != null)
+                        lines.Add(overrideNote);
+                }
+
+                var applied = !string.IsNullOrEmpty(_settings.PowerPlanBackup);
+                if (applied)
+                {
+                    if (!PowerControl.IsValidBackup(_settings.PowerPlanBackup))
+                        lines.Add("저장해 둔 원래 전원 값을 읽을 수 없습니다. 끄면 표시만 지우고, 전원 옵션은 Windows 설정에서 직접 고쳐야 합니다.");
+                    else if (!PowerControl.IsBackupSchemeActive(_settings.PowerPlanBackup))
+                        lines.Add("전원 옵션을 바꾼 뒤 다른 전원 계획으로 바뀌었습니다. 지금 계획에서는 절전될 수 있습니다(껐다 켜면 지금 계획에 적용).");
+                    else if (PowerControl.GetState(_settings.PowerPlanBackup) == PowerControl.PlanState.Partial)
+                        lines.Add("전원 옵션 바꿈 — 단, 일부 절전 시간을 Windows 설정에서 다시 바꾸어 그 조건에서는 절전합니다. 끄면 남은 '안 함'만 원래 값으로 되돌립니다.");
+                    else
+                        lines.Add("전원 옵션 바꿈 — 절전·최대 절전 '안 함'. 끄기 전까지 Windows에 남습니다.");
+                    _powerPlan.IsEnabled = true;
+                }
+                else
+                {
+                    var policy = PowerControl.CheckPowerPlanPolicy();
+                    _powerPlan.IsEnabled = policy == null;
+                    if (policy != null)
+                        lines.Add(policy);
+                }
+            }
+            catch (Exception ex)
+            {
+                lines.Add("전원 상태를 확인하지 못했습니다: " + ex.Message);
+            }
+            _powerInfo.Text = string.Join("\n", lines);
         }
 
         private int ReadInterval()

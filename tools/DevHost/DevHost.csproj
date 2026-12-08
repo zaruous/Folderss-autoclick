@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    개발용 호스트: Folderss 없이 플러그인 zip 하나를 Folderss와 같은 방식(PluginLoadContext)으로 불러 팝업 창으로 띄운다.
+    화면은 Folderss 저장소의 테마·Controls.xaml(없으면 내장 테마·Controls.xaml)을 읽어 본체와 같은 모양으로 그린다(scripts/dev-host.ps1).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Folderss 저장소가 없을 때 쓰는 내장 테마 색 사전·컨트롤 스타일(Folderss-mes-launcher 헤드리스 UI 시험과 같은 것) -->
+    <Page Remove="Themes\*.xaml" />
+    <EmbeddedResource Include="Themes\*.xaml" LogicalName="Theme.%(Filename).xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 계약은 기본 로드 컨텍스트에 둔다(Folderss와 같음) -->
+    <ProjectReference Include="..\..\contract\Folderss.PluginContract\Folderss.PluginContract.csproj" />
+    <!-- Folderss Controls.xaml이 AvalonDock 형식을 참조한다(Folderss와 같은 버전) -->
+    <PackageReference Include="Dirkster.AvalonDock" Version="4.74.1" />
+  </ItemGroup>
+
+</Project>

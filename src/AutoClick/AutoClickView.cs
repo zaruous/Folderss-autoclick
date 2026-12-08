@@ -72,6 +72,7 @@ namespace AutoClick
         private bool _hiddenByRun;
         private string _runNote;
         private bool _awakeActive;
+        private string _powerNote;
 
         public AutoClickView(IPluginManager manager)
         {
@@ -992,7 +993,8 @@ namespace AutoClick
                         _powerPlan.IsChecked = false;
                 }
             }
-            ShowPowerInfo(note);
+            // 새로 알릴 것이 없으면 스위치를 바꿀 때 나온 안내를 그대로 둔다(창을 오갈 때마다 지워지지 않게)
+            ShowPowerInfo(note ?? _powerNote);
         }
 
         /// <summary>저장해 둔 원래 값을 지운다. 저장에 실패하면 note에 이유를 붙이고 false.</summary>
@@ -1011,9 +1013,10 @@ namespace AutoClick
             }
         }
 
-        /// <summary>절전 지원 여부, 막을 수 있는지(정책·요청 무시 설정), 지금 상태를 아래 안내 줄에 보인다.</summary>
+        /// <summary>절전 지원 여부, 막을 수 있는지(정책·요청 무시 설정), 지금 상태를 아래 안내 줄에 보인다. problem은 다음 동기화 때도 유지한다.</summary>
         private void ShowPowerInfo(string problem)
         {
+            _powerNote = problem;
             var lines = new System.Collections.Generic.List<string>();
             if (problem != null)
                 lines.Add(problem);

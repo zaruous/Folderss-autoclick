@@ -128,6 +128,20 @@ dotnet build
 
 코드를 고친 뒤에는 다시 빌드하고, 같은 zip을 다시 등록한 다음 **Folderss를 재시작**합니다(한 번 로드한 플러그인 DLL은 종료할 때까지 내릴 수 없음).
 
+### Folderss 없이 단독 실행 (개발용)
+
+```powershell
+scripts\run.bat                 # 탐색기에서 두 번 눌러도 됨
+scripts\run.bat -Theme Nord     # 테마 지정. -NoBuild: 빌드 건너뜀
+```
+
+플러그인을 Release로 빌드해 zip을 만들고, 개발용 호스트(`tools/DevHost`)가 Folderss와 같은 방식(`PluginLoadContext`)으로 불러 창으로 띄웁니다. 고칠 때마다 Folderss를 재시작하고 zip을 다시 등록할 필요가 없습니다.
+
+- 테마는 옆 폴더의 Folderss 저장소(`..\Folderss`, `-Folderss`로 바꿈)의 `Themes`를 읽어 본체와 같은 모양으로 그립니다. 없으면 DevHost에 내장된 테마를 씁니다. 테마를 주지 않으면 Folderss가 지금 쓰는 테마를 따릅니다.
+- 설정은 Folderss와 같은 `%LOCALAPPDATA%\Folderss\plugin-data\zaruous.folderss-autoclick`를 씁니다(`-PluginData`로 바꿈). **Folderss에서 AutoClick을 동시에 열지 마세요**(설정을 서로 덮어씀).
+- 실행마다 푼 플러그인과 오류 기록(`devhost-error.log`)은 `%LOCALAPPDATA%\autoclick-devhost`에 남습니다(`-Data`로 바꿈).
+- DevHost는 Folderss-mes-launcher의 `tools/DevHost`에서 가져왔습니다.
+
 ---
 
 ## 폴더 구조
@@ -147,6 +161,10 @@ dotnet build
 │   ├── AutoClickSettings.cs         ← 설정 읽기·저장
 │   ├── PowerControl.cs              ← 절전 방지(SetThreadExecutionState, 전원 계획 쓰기·되돌리기)와 가능 여부 확인
 │   └── NativeMethods.cs             ← SendInput, Get/SetCursorPos, timeBeginPeriod
+├── scripts/
+│   ├── run.bat                      ← Folderss 없이 단독 실행 (dev-host.ps1을 부름)
+│   └── dev-host.ps1                 ← 플러그인 빌드 → DevHost로 창 띄우기
+├── tools/DevHost/                   ← 개발용 호스트: 플러그인 zip을 Folderss처럼 불러 창으로 띄움. Themes/는 Folderss 저장소가 없을 때 쓰는 내장 테마
 └── contract/Folderss.PluginContract/ ← Folderss 계약(인터페이스) 사본. 컴파일용이며 zip에 넣지 않음
 ```
 
